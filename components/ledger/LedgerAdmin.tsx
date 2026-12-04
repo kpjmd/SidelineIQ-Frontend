@@ -157,6 +157,11 @@ export function LedgerAdmin({ initialBaseRates, initialForecasts }: Props) {
               <a href={`/ledger/${f.entry_id}`} target="_blank" rel="noopener noreferrer" className="text-signal-cyan hover:text-signal-cyan-hover">
                 Public page
               </a>
+              {f.tier === 1 && (
+                <a href={`/ledger/${f.entry_id}/vertical`} target="_blank" rel="noopener noreferrer" className="text-signal-cyan hover:text-signal-cyan-hover" title="9:16 card for YouTube Shorts (agents src/scripts/ledger-short.ts)">
+                  9:16
+                </a>
+              )}
               {f.commit_url && (
                 <a href={f.commit_url} target="_blank" rel="noopener noreferrer" className="text-signal-cyan hover:text-signal-cyan-hover">
                   Commit
