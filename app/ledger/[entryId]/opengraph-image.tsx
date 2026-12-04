@@ -1,7 +1,5 @@
 import { ImageResponse } from 'next/og';
-import { getLedgerEntry } from '@/lib/mcp';
-import { isPublishedForecast } from '@/lib/ledger-types';
-import { ledgerRowHash } from '@/lib/ledger-row-hash';
+import { loadCardRow } from '@/lib/ledger-card-row';
 import { cardModelFor } from '@/lib/ledger-card';
 import { BRAND_COLORS } from '@/lib/brand-visual';
 import { brandFonts, OgMark, OgWordmark } from '@/lib/og-render';
@@ -24,21 +22,8 @@ export const contentType = 'image/png';
 
 export default async function Image({ params }: { params: Promise<{ entryId: string }> }) {
   const { entryId } = await params;
-  if (!/^PT-\d{4}-\d{3,}$/.test(entryId)) return new Response('Not found', { status: 404 });
-  const detail = await getLedgerEntry(entryId).catch(() => null);
-  const versions = detail?.versions.filter(isPublishedForecast).sort((a, b) => a.version - b.version) ?? [];
-  const row = versions[versions.length - 1];
+  const row = await loadCardRow(entryId);
   if (!row) return new Response('Not found', { status: 404 });
-  let derived: string | null = null;
-  try {
-    derived = ledgerRowHash(row);
-  } catch {
-    derived = null;
-  }
-  if (derived !== row.row_hash) {
-    console.error(`[Ledger] card refused for ${row.entry_id} v${row.version}: stored row_hash does not re-derive`);
-    return new Response('Not found', { status: 404 });
-  }
 
   const card = cardModelFor(row);
   const fonts = await brandFonts();
