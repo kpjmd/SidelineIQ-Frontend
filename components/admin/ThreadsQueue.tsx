@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback } from 'react';
+import { threadDatesError } from '@/lib/thread-dates';
 import { formatDistanceToNow } from 'date-fns';
 import type {
   DateConfidence,
@@ -199,7 +200,9 @@ function ThreadCard({
 
   // date-entry form
   const [injuryDate, setInjuryDate] = useState(asDateInput(thread.injury_date));
+  const [surgeryDate, setSurgeryDate] = useState(asDateInput(thread.surgery_date));
   const [confidence, setConfidence] = useState<DateConfidence>(thread.injury_date_confidence);
+  const datesError = threadDatesError(injuryDate, surgeryDate);
   // close form
   const hold = thread.return_hold ?? null;
   const [returnDate, setReturnDate] = useState(asDateInput(hold?.candidate_return_date));
@@ -348,14 +351,26 @@ function ThreadCard({
 
           {/* Date-entry form (primary action in the date_review view) */}
           <div className="rounded border border-slate-800 p-3 space-y-2">
-            <p className="text-xs font-medium text-slate-400">Set injury date</p>
+            <p className="text-xs font-medium text-slate-400">Set injury and surgery dates</p>
             <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="date"
-                value={injuryDate}
-                onChange={(e) => setInjuryDate(e.target.value)}
-                className="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200"
-              />
+              <label className="flex items-center gap-1 text-xs text-slate-500">
+                Injury
+                <input
+                  type="date"
+                  value={injuryDate}
+                  onChange={(e) => setInjuryDate(e.target.value)}
+                  className="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200"
+                />
+              </label>
+              <label className="flex items-center gap-1 text-xs text-slate-500">
+                Surgery
+                <input
+                  type="date"
+                  value={surgeryDate}
+                  onChange={(e) => setSurgeryDate(e.target.value)}
+                  className="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200"
+                />
+              </label>
               <select
                 value={confidence}
                 onChange={(e) => setConfidence(e.target.value as DateConfidence)}
@@ -372,14 +387,17 @@ function ThreadCard({
                     action: 'update_dates',
                     injury_date: injuryDate || undefined,
                     injury_date_confidence: confidence,
+                    surgery_date: surgeryDate || undefined,
+                    surgery_confirmed: surgeryDate ? true : undefined,
                   })
                 }
-                disabled={busy}
+                disabled={busy || datesError !== null}
                 className="px-3 py-1 text-xs font-medium rounded bg-blue-800 text-blue-100 hover:bg-blue-700 disabled:opacity-50 transition-colors"
               >
                 {busy ? '…' : 'Save dates'}
               </button>
             </div>
+            {datesError && <p className="text-xs text-red-400">{datesError}</p>}
           </div>
 
           {/* Close-thread action (active and return-candidate views) */}
