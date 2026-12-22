@@ -1,3 +1,4 @@
+import { threadDatesError } from '@/lib/thread-dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getThread, updateThreadDates, closeThread } from '@/lib/mcp';
 import { requireMd } from '@/lib/desk-auth';
@@ -47,6 +48,8 @@ export async function POST(
 
   try {
     if (body.action === 'update_dates') {
+      const datesError = threadDatesError(body.injury_date, body.surgery_date);
+      if (datesError) return NextResponse.json({ error: datesError }, { status: 400 });
       const confidence = body.injury_date_confidence ?? 'unknown';
       const result = await updateThreadDates({
         entity_id: id,
@@ -59,7 +62,7 @@ export async function POST(
         surgery_date: body.surgery_date || undefined,
         surgery_confirmed: body.surgery_confirmed,
         // MD manual entry is its own provenance stage.
-        date_resolution_sources: body.injury_date ? [{ stage: 'md_manual' }] : undefined,
+        date_resolution_sources: body.injury_date || body.surgery_date ? [{ stage: 'md_manual' }] : undefined,
         needs_date_review: confidence === 'unknown',
       });
       return NextResponse.json(result);
