@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { rejectPost } from '@/lib/reject';
 import { requireMd } from '@/lib/desk-auth';
-import { revalidatePath } from 'next/cache';
+import { refreshPosts } from '@/lib/public-cache';
+import { getPostById } from '@/lib/mcp';
 
 export async function POST(
   request: NextRequest,
@@ -22,8 +23,9 @@ export async function POST(
       mdUserId: gate.userId,
       ...(body.reason ? { reason: body.reason } : {}),
     });
-    revalidatePath('/');
-    revalidatePath('/post/[slug]', 'page');
+    // The rejection is done; failing to look up the page must not report it failed.
+    const post = await getPostById(postId).catch(() => null);
+    if (post?.slug) refreshPosts([post.slug]);
     return NextResponse.json(result);
   } catch (err) {
     console.error('reject error:', err);

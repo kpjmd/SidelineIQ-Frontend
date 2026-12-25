@@ -1,6 +1,6 @@
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { formatDistanceToNow, format } from 'date-fns';
+import { format } from 'date-fns';
 import type { InjuryPost, MdReview } from '@/lib/types';
 import { SportBadge } from '@/components/shared/SportBadge';
 import { ContentTypeBadge } from '@/components/shared/ContentTypeBadge';
@@ -55,7 +55,8 @@ export function DeepDivePost({ post, approvedReview }: Props) {
         <span>{post.injury_type}</span>
         <span>·</span>
         <time dateTime={post.created_at} title={format(new Date(post.created_at), 'PPpp')}>
-          {formatDistanceToNow(new Date(post.created_at), { addSuffix: true })}
+          {/* A date, not "3 days ago": this page is cached for days. */}
+          {format(new Date(post.created_at), 'MMM d, yyyy')}
         </time>
         {farcasterUrl && (
           <>

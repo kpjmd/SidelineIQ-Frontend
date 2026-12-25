@@ -33,6 +33,8 @@ export function pickCardRow(versions: readonly LedgerForecast[]): PublishedLedge
 
 export async function loadCardRow(entryId: string): Promise<PublishedLedgerForecast | null> {
   if (!LEDGER_ENTRY_ID_RE.test(entryId)) return null;
-  const detail = await getLedgerEntry(entryId).catch(() => null);
+  // getLedgerEntry is null for "not found" and throws on a failed read. Let it
+  // throw: a 404 drawn from an outage would be cached as the card.
+  const detail = await getLedgerEntry(entryId);
   return pickCardRow(detail?.versions ?? []);
 }

@@ -15,7 +15,13 @@ import { brandFonts, OgMark, OgWordmark } from '@/lib/og-render';
  * a stale copy. The hash is re-derived with the twin before anything is drawn;
  * a row whose stored hash does not match renders nothing.
  */
-export const revalidate = 60;
+export const revalidate = 604800;
+
+// Without this the route is never cached at all, whatever `revalidate` says. An
+// empty list means "render on first visit, then keep". See lib/public-cache.ts.
+export function generateStaticParams() {
+  return [];
+}
 export const alt = 'ParatrOs Prognosis Ledger forecast card';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';

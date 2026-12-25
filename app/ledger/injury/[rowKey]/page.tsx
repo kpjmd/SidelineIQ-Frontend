@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { cache } from 'react';
 import { notFound } from 'next/navigation';
 import { exportLedger, listLedgerBaseRates } from '@/lib/mcp';
 import { BRAND_NAME } from '@/lib/brand';
@@ -11,13 +12,19 @@ import { entriesForRow, isRowKey, latestPerEntry, publicLedger, statusCounts, su
 import type { LedgerBaseRate } from '@/lib/ledger-types';
 import { siteUrl as resolveSite } from '@/lib/site-url';
 
-export const revalidate = 60;
+export const revalidate = 604800;
+
+// Without this the route is never cached at all, whatever `revalidate` says. An
+// empty list means "render on first visit, then keep". See lib/public-cache.ts.
+export function generateStaticParams() {
+  return [];
+}
 
 interface PageProps {
   params: Promise<{ rowKey: string }>;
 }
 
-async function load(rowKey: string) {
+const load = cache(async (rowKey: string) => {
   if (!isRowKey(rowKey)) return null;
   const [exp, rates] = await Promise.all([exportLedger(), listLedgerBaseRates()]);
   const row = rates.find((r) => r.row_key === rowKey);
@@ -29,11 +36,11 @@ async function load(rowKey: string) {
   const idSet = new Set(ids);
   const entries = latestPerEntry(ledger).filter((f) => idSet.has(f.entry_id));
   return { row, ledger, ids, entries, summary: summarizeFor(ledger, ids) };
-}
+});
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { rowKey } = await params;
-  const loaded = await load(rowKey).catch(() => null);
+  const loaded = await load(rowKey);
   if (!loaded) return { title: `Not Found | ${BRAND_NAME}` };
   const site = resolveSite();
   return {

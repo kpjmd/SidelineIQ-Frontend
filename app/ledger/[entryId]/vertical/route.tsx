@@ -22,7 +22,13 @@ import { brandFonts, OgMark, OgWordmark } from '@/lib/og-render';
  * published version, hash re-derived, else 404. Tier 1 only, because a Tier 2
  * entry is ledger-only and has no card anywhere; promoting it is a v2 at tier 1.
  */
-export const revalidate = 60;
+export const revalidate = 604800;
+
+// Without this the route is never cached at all, whatever `revalidate` says. An
+// empty list means "render on first visit, then keep". See lib/public-cache.ts.
+export function generateStaticParams() {
+  return [];
+}
 
 const SIZE = { width: 1080, height: 1920 } as const;
 

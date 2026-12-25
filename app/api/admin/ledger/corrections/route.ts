@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { refreshLedger } from '@/lib/public-cache';
 import { requireMd } from '@/lib/desk-auth';
 import { recordLedgerCorrection } from '@/lib/mcp';
 import { validateCorrectionInput } from '@/lib/ledger-resolutions';
@@ -10,7 +11,9 @@ export async function POST(request: NextRequest) {
   const v = validateCorrectionInput(await request.json().catch(() => ({})));
   if (!v.ok) return NextResponse.json({ error: v.errors.join('; '), errors: v.errors }, { status: 400 });
   try {
-    return NextResponse.json({ correction: await recordLedgerCorrection({ ...v.value, corrected_by: gate.userId }) });
+    const correction = await recordLedgerCorrection({ ...v.value, corrected_by: gate.userId });
+    refreshLedger();
+    return NextResponse.json({ correction });
   } catch (err) {
     console.error('ledger correction error:', err);
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Correction failed' }, { status: 400 });

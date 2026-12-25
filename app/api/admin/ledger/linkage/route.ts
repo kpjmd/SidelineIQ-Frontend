@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { refreshLedger } from '@/lib/public-cache';
 import { requireMd } from '@/lib/desk-auth';
 import { recordLedgerLinkage } from '@/lib/mcp';
 import { lookupNflverseIds } from '@/lib/ledger-publish';
@@ -37,6 +38,7 @@ export async function POST(request: NextRequest) {
       season: v.value.season,
       note: `Linkage attached from ESPN id ${lookup.espn_id} via nflverse players.csv (${lookup.display_name}, fetched ${lookup.source_fetched_at}).`,
     });
+    refreshLedger();
     return NextResponse.json({ ...out, lookup });
   } catch (err) {
     console.error('ledger linkage error:', err);

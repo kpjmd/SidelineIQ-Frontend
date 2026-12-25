@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { approveInjuryPost } from '@/lib/mcp';
 import { requireMd } from '@/lib/desk-auth';
 import { triggerSocialPublish } from '@/lib/social-publish';
-import { revalidatePath } from 'next/cache';
+import { refreshPosts } from '@/lib/public-cache';
 
 export async function POST(
   _request: NextRequest,
@@ -19,8 +19,7 @@ export async function POST(
     // Notify agents backend for social publishing (awaited — admin action, latency acceptable)
     const social = await triggerSocialPublish(postId, result.post ?? result);
 
-    revalidatePath('/post/[slug]', 'page');
-    revalidatePath('/');
+    if (result.post?.slug) refreshPosts([result.post.slug]);
     // The post IS approved and live on the site either way, so this stays a
     // 200 — but the response now says whether it reached an audience, instead
     // of showing the MD a green checkmark regardless.

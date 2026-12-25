@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { refreshLedger } from '@/lib/public-cache';
 import { requireMd } from '@/lib/desk-auth';
 import { publishLedgerForecast } from '@/lib/mcp';
 import { triggerLedgerPublish } from '@/lib/ledger-publish';
@@ -28,6 +29,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
   }
   if (!result.published || !result.forecast) return NextResponse.json(result, { status: 422 });
 
+  refreshLedger();
   const preview = await triggerLedgerPublish(result.forecast.id, { dryRun: true });
   return NextResponse.json({
     publish: result,

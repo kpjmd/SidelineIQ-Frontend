@@ -105,11 +105,17 @@ export async function decideCandidate(
   });
 }
 
+/**
+ * null ONLY when the server says the post does not exist. A failed read throws,
+ * because public pages are cached for days: an outage returned as null would be
+ * stored as a 404 for a real article. On a throw, the last good page is kept.
+ */
 export async function getPostBySlug(slug: string): Promise<InjuryPost | null> {
   try {
     return await callMCPTool<InjuryPost>('web_get_post_by_slug', { slug });
-  } catch {
-    return null;
+  } catch (err) {
+    if (err instanceof Error && /^Error: Post with slug .* not found/.test(err.message)) return null;
+    throw err;
   }
 }
 

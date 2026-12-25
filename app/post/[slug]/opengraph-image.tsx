@@ -10,7 +10,13 @@ import { siteHost } from '@/lib/site-url';
 // Every link shared before this rendered as a bare `summary` card with no image.
 // Text only, by design — see lib/og-card.ts for why no clinical figures appear.
 
-export const revalidate = 60;
+export const revalidate = 604800;
+
+// Without this the route is never cached at all, whatever `revalidate` says. An
+// empty list means "render on first visit, then keep". See lib/public-cache.ts.
+export function generateStaticParams() {
+  return [];
+}
 export const alt = `${OG_SITE_NAME} injury analysis`;
 // `size` is a literal, not the imported OG_SIZE constant: Next reads route
 // segment config STATICALLY, so a value it has to follow through an import is not
