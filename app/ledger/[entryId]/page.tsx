@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { cache } from 'react';
 import { notFound } from 'next/navigation';
 import { exportLedger } from '@/lib/mcp';
 import { BRAND_NAME } from '@/lib/brand';
@@ -11,7 +12,13 @@ import { outcomeLabel } from '@/lib/ledger-resolutions';
 import { etDate, linkageSummary, publicLedger, resolutionEvidence, scoringByField, versionsOf, type PublicLedger } from '@/lib/ledger-public';
 import { siteUrl as resolveSite } from '@/lib/site-url';
 
-export const revalidate = 60;
+export const revalidate = 604800;
+
+// Without this the route is never cached at all, whatever `revalidate` says. An
+// empty list means "render on first visit, then keep". See lib/public-cache.ts.
+export function generateStaticParams() {
+  return [];
+}
 
 const ENTRY_ID_RE = /^PT-\d{4}-\d{3,}$/;
 
@@ -19,7 +26,7 @@ interface PageProps {
   params: Promise<{ entryId: string }>;
 }
 
-async function load(entryId: string): Promise<{ ledger: PublicLedger; versions: PublishedLedgerForecast[] } | null> {
+const load = cache(async (entryId: string): Promise<{ ledger: PublicLedger; versions: PublishedLedgerForecast[] } | null> => {
   if (!ENTRY_ID_RE.test(entryId)) return null;
   // The whole public ledger, not web_get_ledger_entry: that tool also returns
   // the entry's proposals, pending ones included, and nothing public reads them.
@@ -27,7 +34,7 @@ async function load(entryId: string): Promise<{ ledger: PublicLedger; versions: 
   const versions = versionsOf(ledger, entryId);
   if (versions.length === 0) return null;
   return { ledger, versions };
-}
+});
 
 const etTime = (iso: string) =>
   `${new Date(iso).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })} ET`;
@@ -39,7 +46,7 @@ function fieldLine(v: PublishedLedgerForecast): string {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { entryId } = await params;
-  const loaded = await load(entryId).catch(() => null);
+  const loaded = await load(entryId);
   if (!loaded) return { title: `Not Found | ${BRAND_NAME}` };
   const latest = loaded.versions[loaded.versions.length - 1];
   const title = `${latest.player} — ${latest.entry_id} v${latest.version} | ${BRAND_NAME} Prognosis Ledger`;

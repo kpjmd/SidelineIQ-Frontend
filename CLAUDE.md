@@ -82,7 +82,7 @@ what stops it coming back.
 The MD reads a queued item at **`/admin/preview/[slug]`** — session-gated,
 `force-dynamic`, `robots: noindex`, rendering the same `DeepDivePost`. It is a
 separate route on purpose: reading the session makes a route dynamic, and
-`/post/[slug]` is ISR (`revalidate = 60`), so gating the public page on a cookie
+`/post/[slug]` is ISR (see "Public pages are cached"), so gating the public page on a cookie
 would drop that cache for every anonymous reader to serve one physician.
 
 `isRetiredPostStatus` still exists and still means something narrower — "reached
@@ -151,7 +151,7 @@ Two files exist in two repos and must be changed in both:
 | Route | What it is |
 |---|---|
 | `/` | Published feed |
-| `/post/[slug]` | A published post. ISR `revalidate = 60`. OG + Twitter card routes beside it. |
+| `/post/[slug]` | A published post. ISR, 7 days, cleared on change. OG + Twitter card routes beside it. |
 | `/privacy` | What the site collects. **Every sentence must stay true of the code — change it in the same PR.** |
 | `/go/aequos` | Counted redirect to aequos.io |
 | `/sitemap.ts`, `/robots.ts` | PUBLISHED only; `/admin` and `/go/` disallowed |
@@ -249,3 +249,23 @@ agents repo's `.env`.
 - `sidelineiq-agents` — generates, publishes, and now closes injury threads.
 - `KPJMD-website` — renders the Injury Desk posts authored in `/desk`.
 - `orthoiq-agents` / AequOs — separate platform. Do not import from it.
+
+## Public pages are cached, and a write clears them
+
+Post pages, ledger entry and injury pages, and their card images are kept for 7
+days (`lib/public-cache.ts`). Before 2026-12-25 they were rendered on every
+request: a dynamic segment with no `generateStaticParams` ignores `revalidate`.
+Crawlers alone used about 3 of the Hobby plan's 4 Active CPU hours a month.
+
+- **A new dynamic public route needs `generateStaticParams() { return [] }`**, or
+  its `revalidate` does nothing. Pinned by `tests/public-cache.test.ts`.
+- **Freshness comes from a refresh, not the clock.** The mcp server POSTs to
+  `/api/revalidate` after a write (its `site-refresh.ts`, `MCP_AUTH_SECRET`), and
+  our own routes call `refreshPosts` / `refreshLedger`. Clear only the slug that
+  changed: clearing `/post/[slug]` as a pattern empties the whole archive.
+- **A failed read must throw, never return null.** A null becomes a cached 404.
+- **No "3 days ago" text on a cached page.**
+- The sitemap is a route handler with a CDN header. Vercel served the
+  `app/sitemap.ts` convention as a static file frozen at the last deploy.
+- A Vercel firewall rule denies `meta-webindexer` and `meta-externalagent` (42% of
+  function requests on 2026-12-25). `facebookexternalhit` is not matched.

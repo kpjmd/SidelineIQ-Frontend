@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { refreshLedger } from '@/lib/public-cache';
 import { requireMd } from '@/lib/desk-auth';
 import { decideLedgerProposal } from '@/lib/mcp';
 
@@ -26,6 +27,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       decision: body.decision,
       note: typeof body.note === 'string' && body.note.trim() ? body.note.trim().slice(0, 2000) : null,
     });
+    refreshLedger();
     return NextResponse.json(out);
   } catch (err) {
     console.error('ledger decide proposal error:', err);

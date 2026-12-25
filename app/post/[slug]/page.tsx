@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -9,7 +10,16 @@ import { BRAND_NAME, rebrandPost } from '@/lib/brand';
 import { Mark } from '@/components/shared/Mark';
 import { Wordmark } from '@/components/shared/Wordmark';
 
-export const revalidate = 60;
+export const revalidate = 604800;
+
+// Without this the route is never cached at all, whatever `revalidate` says. An
+// empty list means "render on first visit, then keep". See lib/public-cache.ts.
+export function generateStaticParams() {
+  return [];
+}
+
+// One read shared by the metadata and the page: both need the same row.
+const loadPost = cache(getPostBySlug);
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -17,7 +27,7 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const raw = await getPostBySlug(slug);
+  const raw = await loadPost(slug);
   const post = raw ? rebrandPost(raw) : null;
   // Metadata leaks as much as the page: a title, a description and a canonical
   // URL for an unapproved post is the post, in every preview that matters.
@@ -57,7 +67,7 @@ export default async function PostPage({ params }: PageProps) {
   const { slug } = await params;
 
   const [raw, allReviews] = await Promise.all([
-    getPostBySlug(slug),
+    loadPost(slug),
     listMdReviews('APPROVED'),
   ]);
 

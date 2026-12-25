@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { refreshLedger } from '@/lib/public-cache';
 import { requireMd } from '@/lib/desk-auth';
 import { listLedgerBaseRates, upsertLedgerBaseRate } from '@/lib/mcp';
 import { validateBaseRateInput } from '@/lib/ledger-draft-form';
@@ -28,6 +29,7 @@ export async function POST(request: NextRequest) {
   if (!v.ok) return NextResponse.json({ error: 'Base rate is incomplete', errors: v.errors }, { status: 400 });
   try {
     const base_rate = await upsertLedgerBaseRate({ ...v.value, updated_by: gate.userId });
+    refreshLedger();
     return NextResponse.json({ base_rate }, { status: 201 });
   } catch (err) {
     console.error('ledger upsert base rate error:', err);

@@ -3,7 +3,7 @@ import { updateMdReview, getPostById } from '@/lib/mcp';
 import { rejectPost } from '@/lib/reject';
 import { requireMd } from '@/lib/desk-auth';
 import { triggerSocialPublish, type SocialPublishOutcome } from '@/lib/social-publish';
-import { revalidatePath } from 'next/cache';
+import { refreshPosts } from '@/lib/public-cache';
 
 export async function PATCH(
   request: NextRequest,
@@ -27,8 +27,8 @@ export async function PATCH(
         mdUserId: gate.userId,
         ...(body.reviewer_notes ? { reason: body.reviewer_notes } : {}),
       });
-      revalidatePath('/post/[slug]', 'page');
-      revalidatePath('/');
+      const post = await getPostById(rejected.post_id).catch(() => null);
+      if (post?.slug) refreshPosts([post.slug]);
       return NextResponse.json(rejected);
     }
 
@@ -43,6 +43,7 @@ export async function PATCH(
     if (result.post_updated && result.post_id) {
       if (body.status === 'APPROVED') {
         const post = await getPostById(result.post_id);
+        if (post?.slug) refreshPosts([post.slug]);
         social = post
           ? await triggerSocialPublish(result.post_id, post)
           : { ok: false, error: `Post ${result.post_id} could not be loaded for social publish` };
@@ -50,10 +51,6 @@ export async function PATCH(
           console.error(`[Approve] Review ${id} approved but not published socially: ${social.error}`);
         }
       }
-
-      // Trigger ISR revalidation for affected post
-      revalidatePath('/post/[slug]', 'page');
-      revalidatePath('/');
     }
 
     return NextResponse.json({ ...result, ...(social && { social }) });
