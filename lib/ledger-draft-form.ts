@@ -10,6 +10,7 @@
  */
 import { findForbiddenWords } from './ledger-copy';
 import { ledgerHashInput, type LedgerHashInput } from './ledger-row-hash';
+import type { ScheduleContext } from './ledger-schedule';
 import type { LedgerDraftInput, LedgerForecast } from './ledger-types';
 
 export function tweetIdFromUrl(url: string | null | undefined): string | null {
@@ -137,10 +138,15 @@ export function validateDraftInput(body: unknown, isRevision: boolean): DraftVal
 /**
  * Soft warnings the confirm step shows beside the gate: a probability of exactly
  * 0 or 1 is a certainty, which a reference-class forecast almost never is, and
- * an F4 interval of zero width is not an 80% interval. None of these block the
- * publish; they make the physician look twice before signing.
+ * an F4 interval of zero width is not an 80% interval; and five numbers that
+ * cannot all be true of one injury. None of these block the publish or change a
+ * number; they make the physician look twice before signing. `schedule` is null
+ * when it cannot be read, and the checks that need it stay silent.
  */
-export function forecastWarnings(row: Pick<LedgerForecast, 'f1_ir' | 'f2_next' | 'f3_4wk' | 'f5_reinjury' | 'f4_low' | 'f4_high' | 'base_rate_strength'>): string[] {
+export function forecastWarnings(
+  row: Pick<LedgerForecast, 'f1_ir' | 'f2_next' | 'f3_4wk' | 'f5_reinjury' | 'f4_point' | 'f4_low' | 'f4_high' | 'base_rate_strength'>,
+  schedule: ScheduleContext | null = null,
+): string[] {
   const warnings: string[] = [];
   for (const [k, v] of [['F1', row.f1_ir], ['F2', row.f2_next], ['F3', row.f3_4wk], ['F5', row.f5_reinjury]] as const) {
     if (v === null || v === undefined) continue;
@@ -149,6 +155,27 @@ export function forecastWarnings(row: Pick<LedgerForecast, 'f1_ir' | 'f2_next' |
   }
   if (Number(row.f4_low) === Number(row.f4_high)) warnings.push('F4 interval has zero width; an 80% interval should admit uncertainty');
   if (row.base_rate_strength === 'thin' && Number(row.f4_high) - Number(row.f4_low) < 2) warnings.push('a thin base-rate row calls for a widened F4 interval (spec: at least twice a strong row\'s)');
+
+  if (schedule) {
+    for (const [k, v] of [['low', row.f4_low], ['point', row.f4_point], ['high', row.f4_high]] as const) {
+      if (Number(v) > schedule.remaining) {
+        warnings.push(`F4 ${k} is ${Number(v)}, but ${schedule.team} has ${schedule.remaining} regular-season game(s) after the injury date in ${schedule.season}; F4 cannot be larger`);
+      }
+    }
+  }
+  // With no game left there is no next game: F2 is void and says nothing about F4.
+  if (schedule?.remaining !== 0) {
+    // Missing zero games is the same event as playing the next one, so F2 above
+    // one half puts F4's median at 0, and below one half at 1 or more.
+    const f2 = Number(row.f2_next);
+    const point = Number(row.f4_point);
+    if (f2 > 0.5 && point > 0) warnings.push(`F2 says more likely than not to play the next game, so the F4 point should be 0, not ${point}`);
+    if (f2 < 0.5 && point === 0) warnings.push('F2 says more likely than not to miss the next game, so the F4 point should be at least 1, not 0');
+  }
+  // Playing the next game inside 28 days is a return within 4 weeks, so F3 cannot be the smaller.
+  if (schedule?.next_within_28_days && Number(row.f3_4wk) < Number(row.f2_next)) {
+    warnings.push(`F3 is below F2, but the next game (${schedule.next_gameday}) falls within 28 days, so playing it also counts for F3`);
+  }
   return warnings;
 }
 

@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest';
-import { validateDraftInput, tweetIdFromUrl, forbiddenWordsIn, hashPreviewFor } from '../lib/ledger-draft-form';
+import { describe, it, expect, vi } from 'vitest';
+import { validateDraftInput, tweetIdFromUrl, forbiddenWordsIn, hashPreviewFor, forecastWarnings } from '../lib/ledger-draft-form';
 import type { LedgerForecast } from '../lib/ledger-types';
+import { loadSchedule, nflverseTeam, parseGamesCsv, scheduleContext } from '../lib/ledger-schedule';
 
 const good = {
   player: 'Example Player', team: 'BUF', position: 'WR', injury_date: '2026-10-04',
@@ -67,13 +68,12 @@ describe('validateDraftInput', () => {
   });
 
   it('forecastWarnings flags certainties and a zero-width interval without blocking', async () => {
-    const { forecastWarnings } = await import('../lib/ledger-draft-form');
-    expect(forecastWarnings({ f1_ir: '0.0000', f2_next: '0.1200', f3_4wk: '1', f5_reinjury: null, f4_low: 2, f4_high: 2, base_rate_strength: 'moderate' })).toEqual([
+    expect(forecastWarnings({ f1_ir: '0.0000', f2_next: '0.1200', f3_4wk: '1', f5_reinjury: null, f4_point: 2, f4_low: 2, f4_high: 2, base_rate_strength: 'moderate' })).toEqual([
       expect.stringContaining('F1 is 0%'),
       expect.stringContaining('F3 is 100%'),
       expect.stringContaining('zero width'),
     ]);
-    expect(forecastWarnings({ f1_ir: '0.18', f2_next: '0.12', f3_4wk: '0.61', f5_reinjury: '0.22', f4_low: 2, f4_high: 5, base_rate_strength: 'moderate' })).toEqual([]);
+    expect(forecastWarnings({ f1_ir: '0.18', f2_next: '0.12', f3_4wk: '0.61', f5_reinjury: '0.22', f4_point: 3, f4_low: 2, f4_high: 5, base_rate_strength: 'moderate' })).toEqual([]);
   });
 
   it('an empty F5 is the concussion rule, not an error', () => {
@@ -119,5 +119,75 @@ describe('validateBaseRateInput', () => {
     const bad = validateBaseRateInput({ row_key: 'x y', strength: 'firm', f2_next: 1.5, f4_point: 3, f4_low: 4, f4_high: 5, source_rank: 7 });
     expect(bad.ok).toBe(false);
     if (!bad.ok) expect(bad.errors).toEqual(expect.arrayContaining([expect.stringContaining('row_key'), 'injury_type is required', expect.stringContaining('strength'), 'f2_next must be a probability from 0 to 1', 'F4 interval must satisfy low ≤ point ≤ high', expect.stringContaining('source_rank')]));
+  });
+});
+
+describe('forecast coherence warnings', () => {
+  const header = 'game_id,season,game_type,gameday,away_team,home_team,stadium';
+  const csv = [
+    header,
+    'a,2026,REG,2026-12-20,BAL,PIT,"Acrisure, Pittsburgh"',
+    'b,2026,REG,2026-12-27,CIN,BAL,x',
+    'c,2026,REG,2027-01-03,BAL,CLE,x',
+    'd,2026,REG,2027-01-03,BUF,MIA,x',
+    'e,2026,POST,2027-01-17,BAL,BUF,x',
+  ].join('\n');
+  const games = parseGamesCsv(csv)!;
+  const entry = { team: 'Baltimore Ravens', nflverse_team: null, season: 2026, injury_date: '2026-12-20' };
+  const coherent = { f1_ir: '0.1', f2_next: '0.6', f3_4wk: '0.9', f5_reinjury: '0.2', f4_point: 0, f4_low: 0, f4_high: 2, base_rate_strength: 'moderate' as const };
+  const late = scheduleContext(games, entry);
+
+  it('counts regular-season games strictly after the injury date', () => {
+    expect(late).toEqual({ team: 'BAL', season: 2026, remaining: 2, next_gameday: '2026-12-27', next_within_28_days: true });
+    // A January injury with no season entered belongs to the season that began the year before.
+    expect(scheduleContext(games, { ...entry, season: null, injury_date: '2027-01-03' })?.remaining).toBe(0);
+  });
+
+  it('a coherent forecast has no warnings', () => {
+    expect(forecastWarnings(coherent, late)).toEqual([]);
+  });
+
+  it('flags each F4 bound above the games remaining', () => {
+    expect(forecastWarnings({ ...coherent, f4_high: 3 }, late)).toEqual([expect.stringContaining('F4 high is 3, but BAL has 2')]);
+    const all = forecastWarnings({ ...coherent, f2_next: '0.2', f4_low: 3, f4_point: 3, f4_high: 4 }, late);
+    expect(all.filter((w) => w.includes('cannot be larger'))).toHaveLength(3);
+  });
+
+  it('flags an F4 point that disagrees with F2, either way, and not at one half', () => {
+    expect(forecastWarnings({ ...coherent, f4_point: 1 }, late)).toEqual([expect.stringContaining('F4 point should be 0, not 1')]);
+    expect(forecastWarnings({ ...coherent, f2_next: '0.4' }, late)).toEqual([expect.stringContaining('at least 1')]);
+    expect(forecastWarnings({ ...coherent, f2_next: '0.5', f4_point: 1 }, late)).toEqual([]);
+    expect(forecastWarnings({ ...coherent, f2_next: '0.5' }, late)).toEqual([]);
+  });
+
+  it('flags F3 below F2 only when the next game is within 28 days', () => {
+    const row = { ...coherent, f3_4wk: '0.3' };
+    expect(forecastWarnings(row, late)).toEqual([expect.stringContaining('F3 is below F2')]);
+    expect(forecastWarnings(row, scheduleContext(games, { ...entry, injury_date: '2026-11-01' }))).toEqual([]);
+  });
+
+  it('says nothing about F2 when no game remains', () => {
+    const over = scheduleContext(games, { ...entry, injury_date: '2027-01-03' });
+    expect(forecastWarnings({ ...coherent, f4_point: 1 }, over)).toEqual([expect.stringContaining('F4 point is 1, but BAL has 0'), expect.stringContaining('F4 high is 2')]);
+  });
+
+  it('an unknown schedule shows no schedule warning', () => {
+    expect(scheduleContext(games, { ...entry, team: 'Nowhere FC' })).toBeNull();
+    expect(scheduleContext(games, { ...entry, season: 2027 })).toBeNull();
+    expect(parseGamesCsv('nope\n1')).toBeNull();
+    expect(forecastWarnings({ ...coherent, f3_4wk: '0.3', f4_high: 9 }, null)).toEqual([]);
+  });
+
+  it('resolves names, nicknames and ESPN spellings', () => {
+    expect([nflverseTeam('LAR'), nflverseTeam('WSH'), nflverseTeam('Ravens'), nflverseTeam('san francisco 49ers'), nflverseTeam('New York')]).toEqual(['LA', 'WAS', 'BAL', 'SF', null]);
+  });
+
+  it('a failed or non-200 read is null', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response('no', { status: 503 })).mockRejectedValueOnce(new Error('timeout')));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await loadSchedule()).toBeNull();
+    expect(await loadSchedule()).toBeNull();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 });
