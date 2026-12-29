@@ -230,6 +230,12 @@ export function LedgerDraftForm({ baseRates, initial, parentEntryId, onPublished
     }
   }
 
+  /** Save first, so the dialog shows the warnings for the numbers about to be signed. */
+  async function openConfirm() {
+    setConfirmed(false);
+    if (await save()) setConfirmOpen(true);
+  }
+
   async function confirmAndPublish() {
     setPublishing(true);
     setGate(null);
@@ -485,7 +491,7 @@ export function LedgerDraftForm({ baseRates, initial, parentEntryId, onPublished
         <button type="button" onClick={() => save()} disabled={saving || publishing} className="px-4 py-2 rounded bg-slate-800 text-slate-200 text-sm hover:bg-slate-700 disabled:opacity-50">
           {saving ? 'Saving…' : draftId ? 'Save draft' : 'Save as draft'}
         </button>
-        <button type="button" onClick={() => setConfirmOpen(true)} disabled={saving || publishing} className="px-4 py-2 rounded-lg bg-emerald-700 text-emerald-50 font-semibold text-sm hover:bg-emerald-600 disabled:opacity-50">
+        <button type="button" onClick={openConfirm} disabled={saving || publishing} className="px-4 py-2 rounded-lg bg-emerald-700 text-emerald-50 font-semibold text-sm hover:bg-emerald-600 disabled:opacity-50">
           Confirm and publish…
         </button>
         {draftId && (
